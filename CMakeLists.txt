@@ -35,7 +35,7 @@ option(MPIO_BUILD_TESTS "Build MPIO library tests" ON)
 configure_file(cmake/defines.h.in include/mpio/defines.h)
 
 set(MPIO_SOURCES source/directory.c source/os.c)
-if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+if(APPLE)
 	enable_language(OBJC)
 
 	set(MPIO_APPLE_SOURCES source/directory.m)
@@ -51,7 +51,7 @@ set(MPIO_INCLUDE_DIRS ${PROJECT_BINARY_DIR}/include
 add_library(mpio-static STATIC ${MPIO_SOURCES})
 target_include_directories(mpio-static PUBLIC ${MPIO_INCLUDE_DIRS})
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+if(APPLE)
 	target_link_libraries(mpio-static PUBLIC
 		"-framework Foundation -framework CoreFoundation")
 endif()
@@ -61,7 +61,7 @@ if(MPIO_BUILD_SHARED)
 	set_target_properties(mpio-shared PROPERTIES
 		OUTPUT_NAME "mpio" WINDOWS_EXPORT_ALL_SYMBOLS ON)
 	target_include_directories(mpio-shared PUBLIC ${MPIO_INCLUDE_DIRS})
-	if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+	if(APPLE)
 		target_link_libraries(mpio-shared PUBLIC
 			"-framework Foundation -framework CoreFoundation")
 	endif()
