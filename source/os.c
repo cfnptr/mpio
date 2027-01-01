@@ -40,6 +40,7 @@
 #elif __APPLE__
 #include <crt_externs.h>
 #include <sys/sysctl.h>
+#include <mach/mach.h>
 #include <mach/mach_host.h>
 #include <CoreFoundation/CoreFoundation.h>
 #endif
