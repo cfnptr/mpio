@@ -551,7 +551,9 @@ char* getCpuName()
 }
 
 //**********************************************************************************************************************
-extern char **environ;
+#if __linux__
+extern char** environ;
+#endif
 
 int executeFileA(const char* filePath, char** args)
 {

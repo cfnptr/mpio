@@ -74,7 +74,7 @@ char* getAppDataDirectory(const char* appName, bool isShared)
 	path[dataPathLength++] = '/';
 
 	const char* homePath = getenv("HOME");
-	if (!homePath)
+	if (homePath)
 	{
 		if (strcmp(dataPath, homePath) == 0)
 			path[dataPathLength++] = '.';

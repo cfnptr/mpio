@@ -135,7 +135,7 @@ public:
 	 * @param[in] filePath file path string
 	 * @param args program arguments
 	 *
-	 * @return Program exit code or -1 if launching or waiting failed or the process terminated abnormally.
+	 * @return Program exit code or -1 if process stopped or crashed.
 	 */
 	static int executeFile(const char* filePath, char** args) noexcept
 	{
@@ -148,7 +148,7 @@ public:
 	 * @param[in] filePath file path string
 	 * @param args program arguments
 	 *
-	 * @return Program exit code or -1 if launching or waiting failed or the process terminated abnormally.
+	 * @return Program exit code or -1 if process stopped or crashed.
 	 */
 	static int executeFile(const char* filePath, va_list args) noexcept
 	{
@@ -166,7 +166,7 @@ public:
 	 * @param[in] filePath file path string
 	 * @param args program arguments
 	 *
-	 * @return Program exit code or -1 if launching or waiting failed or the process terminated abnormally.
+	 * @return Program exit code or -1 if process stopped or crashed.
 	 */
 	static int executeFile(const char* filePath, ...) noexcept
 	{
