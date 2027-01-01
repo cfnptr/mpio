@@ -17,16 +17,19 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
+#include <inttypes.h>
 #include <string.h>
 
 inline static bool testGetCurrentClock()
 {
 	double startClock = getCurrentClock();
-	printf("Current clock: %lf\n", startClock);
-	fflush(stdout);
-	double stopClock = getCurrentClock();
+	double stopClock = startClock;
 
-	if (stopClock - startClock <= 0.0)
+	// Consecutive samples may fall within the same clock tick.
+	for (int i = 0; i < 10000 && stopClock == startClock; i++)
+		stopClock = getCurrentClock();
+
+	if (!(stopClock > startClock))
 	{
 		printf("Invalid clock time difference.\n");
 		return false;
@@ -73,13 +76,13 @@ inline static bool testGetPerformanceCpuCount()
 inline static bool testGetTotalRamSize()
 {
 	int64_t ramSize = getTotalRamSize();
-	if (ramSize < 0)
+	if (ramSize <= 0)
 	{
 		printf("Failed to get total RAM size.\n");
 		return false;
 	}
 
-	printf("Total RAM size: %lld\n", ramSize);
+	printf("Total RAM size: %" PRId64 "\n", ramSize);
 	return true;
 }
 inline static bool testGetFreeRamSize()
@@ -91,7 +94,7 @@ inline static bool testGetFreeRamSize()
 		return false;
 	}
 
-	printf("Free RAM size: %lld\n", ramSize);
+	printf("Free RAM size: %" PRId64 "\n", ramSize);
 	return true;
 }
 inline static bool testGetCpuName()
@@ -105,6 +108,7 @@ inline static bool testGetCpuName()
 	if (strlen(cpuName) == 0)
 	{
 		printf("Invalid CPU name.\n");
+		free(cpuName);
 		return false;
 	}
 
@@ -116,11 +120,11 @@ inline static bool testGetCpuName()
 int main()
 {
 	bool result = testGetCurrentClock();
-	result |= testGetLogicalCpuCount();
-	result |= testGetPhysicalCpuCount();
-	result |= testGetPerformanceCpuCount();
-	result |= testGetTotalRamSize();
-	result |= testGetFreeRamSize();
-	result |= testGetCpuName();
+	result &= testGetLogicalCpuCount();
+	result &= testGetPhysicalCpuCount();
+	result &= testGetPerformanceCpuCount();
+	result &= testGetTotalRamSize();
+	result &= testGetFreeRamSize();
+	result &= testGetCpuName();
 	return result ? EXIT_SUCCESS : EXIT_FAILURE;
 }

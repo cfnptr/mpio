@@ -19,6 +19,7 @@
 
 #pragma once
 #include <stdio.h>
+#include <stdint.h>
 
 #if __linux__ || __APPLE__
 

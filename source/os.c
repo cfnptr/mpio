@@ -20,6 +20,8 @@
 
 #if __linux__ || __APPLE__
 #include <time.h>
+#include <errno.h>
+#include <spawn.h>
 #include <unistd.h>
 #include <sys/wait.h>
 	#if __x86_64__ || __i386__
@@ -36,6 +38,7 @@
 #if __linux__
 #include <sys/sysinfo.h>
 #elif __APPLE__
+#include <crt_externs.h>
 #include <sys/sysctl.h>
 #include <mach/mach_host.h>
 #include <CoreFoundation/CoreFoundation.h>
@@ -47,6 +50,27 @@
 #elif _WIN32
 #define CPUID(id, cpuInfo) __cpuid((int*)cpuInfo, id)
 #endif
+#endif
+
+#if _WIN32
+static wchar_t* stringToWide(const char* str)
+{
+	if (!str)
+		return NULL;
+	int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, str, -1, NULL, 0);
+	if (!size)
+		return NULL;
+	wchar_t* strWide = calloc((size_t)size, sizeof(wchar_t));
+	if (!strWide)
+		return NULL;
+
+	if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, str, -1, strWide, size))
+	{
+		free(strWide);
+		return NULL;
+	}
+	return strWide;
+}
 #endif
 
 double getCurrentClock()
@@ -116,8 +140,9 @@ int getLogicalCpuCount()
 		sysctlbyname("hw.activecpu", &cpuCount, &size, NULL, 0);
 	}
 #elif _WIN32
-	SYSTEM_INFO systemInfo; GetSystemInfo(&systemInfo);
-	cpuCount = (int)systemInfo.dwNumberOfProcessors;
+	cpuCount = (int)GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+	if (cpuCount <= 0)
+		return -1;
 #endif
 	return cpuCount;
 }
@@ -218,12 +243,65 @@ int getPhysicalCpuCount()
 }
 
 //**********************************************************************************************************************
+#if __linux__
+static int getHybridCpuCount(const char* devicePath)
+{
+	FILE* file = fopen(devicePath, "r");
+	if (!file)
+		return -1;
+
+	int first, last, sep;
+	int cpuCount = 0;
+
+	while (fscanf(file, "%d", &first) == 1)
+	{
+		last = first;
+		sep = fgetc(file);
+
+		if (sep == '-')
+		{
+			if (fscanf(file, "%d", &last) != 1)
+			{
+				fclose(file);
+				return -1;
+			}
+			sep = fgetc(file);
+		}
+
+		cpuCount += last - first + 1;
+		if (sep != ',')
+			break;
+	}
+
+	fclose(file);
+	return cpuCount;
+}
+#endif
 int getPerformanceCpuCount()
 {
 	int cpuCount = -1;
+
+	const char* cpuName = getCpuName();
+	if (strstr(cpuName, "AMD"))
+	{
+		// Only one of the two CCXes has additional 3D V-Cache.
+		if (strstr(cpuName, "7900X3D") || strstr(cpuName, "7945HX3D") || strstr(cpuName, "7950X3D") ||
+			strstr(cpuName, "9900X3D") || strstr(cpuName, "9950X3D"))
+		{
+			cpuCount = getPhysicalCpuCount();
+			return cpuCount > 1 ? cpuCount / 2 : cpuCount;
+		}
+	}
+
 #if __linux__
-	// TODO: use libcpuid approach with cpuid and affinity.
-	// https://github.com/anrieff/libcpuid/blob/master/libcpuid/cpuid_main.c#L96
+	cpuCount = getHybridCpuCount("/sys/devices/cpu_core/cpus");
+	if (cpuCount > 0)
+	{
+		int effCpuCount = getHybridCpuCount("/sys/devices/cpu_atom/cpus");
+		int logicalCpuCount = getLogicalCpuCount();
+		if (cpuCount + effCpuCount == logicalCpuCount)
+			cpuCount /= 2; // Performance cores with hyper-threading.
+	}
 #elif _WIN32
 	DWORD infoSize = 0; GetLogicalProcessorInformationEx(RelationProcessorCore, NULL, &infoSize);
 	if (GetLastError() != ERROR_INSUFFICIENT_BUFFER)
@@ -258,7 +336,7 @@ int getPerformanceCpuCount()
 	size_t size = sizeof(cpuCount);
 	sysctlbyname("hw.perflevel0.physicalcpu", &cpuCount, &size, NULL, 0);
 #endif
-	if(cpuCount <= 0)
+	if (cpuCount <= 0)
 		cpuCount = getPhysicalCpuCount();
 	return cpuCount;
 }
@@ -356,10 +434,17 @@ int64_t getFreeRamSize()
 		return -1;
 	return (int64_t)info.freeram * (int64_t)info.mem_unit;
 #elif __APPLE__
-	mach_msg_type_number_t count = HOST_VM_INFO64_COUNT; vm_statistics64_data_t vmStat;
-	if (host_statistics64(mach_host_self(), HOST_VM_INFO64, (host_info64_t)&vmStat, &count) != KERN_SUCCESS)
+	host_t host = mach_host_self();
+	if (!MACH_PORT_VALID(host))
 		return -1;
-	return (vmStat.inactive_count + vmStat.free_count + vmStat.speculative_count) * (int64_t)getpagesize();
+
+	mach_msg_type_number_t count = HOST_VM_INFO64_COUNT; vm_statistics64_data_t vmStat;
+	kern_return_t status = host_statistics64(host, HOST_VM_INFO64, (host_info64_t)&vmStat, &count);
+	mach_port_deallocate(mach_task_self(), host);
+
+	if (status != KERN_SUCCESS)
+		return -1;
+	return (vmStat.inactive_count + vmStat.free_count) * (int64_t)getpagesize();
 #elif _WIN32
 	MEMORYSTATUSEX statex;
 	statex.dwLength = sizeof(statex);
@@ -376,7 +461,7 @@ char* getCpuName()
 	if (!cpuName)
 		return NULL;
 
-#if __x86_64__ || _M_X64 || __i386__
+#if __x86_64__ || _M_X64 || __i386__ || _M_IX86
 	unsigned int cpuInfo[4] = { 0, 0, 0, 0 };
 	CPUID(0x80000000, cpuInfo);
 
@@ -466,26 +551,42 @@ char* getCpuName()
 }
 
 //**********************************************************************************************************************
+extern char **environ;
+
 int executeFileA(const char* filePath, char** args)
 {
 	assert(filePath);
 	assert(args);
+	assert(args[0]);
 
 #if __linux__ || __APPLE__
-	pid_t pid = fork();
-	if (pid < 0)
-		return -1;
+	#if __APPLE__
+	char** env = *_NSGetEnviron();
+	#else
+	char** env = environ;
+	#endif
 
-	if (pid == 0)
+	pid_t pid;
+	int error = posix_spawnp(&pid, filePath, NULL, NULL, args, env);
+	if (error)
 	{
-		execvp(filePath, args);
-		_exit(1);
+		errno = error;
+		return -1;
 	}
 
-	int status = 0; waitpid(pid, &status, 0);
-	if (!WIFEXITED(status))
+	int status; pid_t waited;
+	do
+	{
+		waited = waitpid(pid, &status, 0);
+	} while (waited == -1 && errno == EINTR);
+
+	if (waited != pid)
 		return -1;
-	return WEXITSTATUS(status);
+	if (WIFEXITED(status))
+		return WEXITSTATUS(status);
+	if (WIFSIGNALED(status))
+		return 128 + WTERMSIG(status);
+	return -1;
 #elif _WIN32
 	return _spawnvp(_P_WAIT, filePath, args);
 #endif
@@ -519,7 +620,9 @@ int executeFileVA(const char* filePath, va_list args)
 	}
 	while (arg != NULL);
 
-	return executeFileA(filePath, argv);
+	int exitCode = executeFileA(filePath, argv);
+	free(argv);
+	return exitCode;
 }
 int executeFile(const char* filePath, ...)
 {
@@ -539,19 +642,31 @@ bool openFileManager(const char* path)
 #elif __APPLE__
 	return executeFile("open", path, NULL) == 0;
 #elif _WIN32
-	return executeFile("cmd", "/c", "start", path, NULL) == 0;
+	wchar_t* pathWide = stringToWide(path);
+	if (!pathWide)
+		return false;
+	HINSTANCE result = ShellExecuteW(NULL, L"open", pathWide, NULL, NULL, SW_SHOWNORMAL);
+	free(pathWide);
+	return (INT_PTR)result > 32;
 #endif
 }
 void showError(const char* title, const char* message)
 {
 #if __linux__
-	executeFile("notify-send", "-a", "Garden Engine", "-u", "critical", title, message, NULL);
+	if (executeFile("notify-send", "-u", "critical", "--", title, message, (char*)NULL) != 0)
+		fprintf(stderr, "%s: %s\n", title, message);
 #elif __APPLE__
 	CFStringRef header = CFStringCreateWithCString(NULL, title, kCFStringEncodingUTF8);
 	CFStringRef msg = CFStringCreateWithCString(NULL, message, kCFStringEncodingUTF8);
-	CFUserNotificationDisplayAlert(0, kCFUserNotificationCautionAlertLevel, 
-		NULL, NULL, NULL, header, msg, NULL, NULL, NULL, NULL);
-	CFRelease(header); CFRelease(msg);
+	if (header && msg)
+	{
+		CFUserNotificationDisplayAlert(0, kCFUserNotificationCautionAlertLevel, 
+			NULL, NULL, NULL, header, msg, NULL, NULL, NULL, NULL);
+	}
+	else fprintf(stderr, "%s: %s\n", title, message);
+
+	if (header) CFRelease(header);
+	if (msg) CFRelease(msg);
 #elif _WIN32
 	MessageBoxA(NULL, message, title, MB_ICONERROR | MB_SYSTEMMODAL);
 #endif

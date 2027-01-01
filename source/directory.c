@@ -32,15 +32,23 @@ bool isDirectoryExists(const char* path)
 }
 
 #if __linux__
-#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
 char* getDataDirectory(bool isShared)
 {
-	char* homePath = getenv("HOME");
-	if (!homePath)
-		homePath = "~";
+	const char* homePath = "/usr/share";
+	if (!isShared)
+	{
+		homePath = getenv("XDG_DATA_HOME");
+		if (!homePath || !(*homePath))
+		{
+			homePath = getenv("HOME");
+			if (!homePath || !(*homePath))
+				return NULL;
+		}
+	}
+
 	size_t length = strlen(homePath);
 	char* path = malloc(length + 1);
 	if (!path)
@@ -63,10 +71,16 @@ char* getAppDataDirectory(const char* appName, bool isShared)
 		free(dataPath);
 		return NULL;
 	}
+	path[dataPathLength++] = '/';
 
-	path[dataPathLength] = '/';
-	path[dataPathLength + 1] = '.';
-	memcpy(path + dataPathLength + 2, appName, appNameLength + 1);
+	const char* homePath = getenv("HOME");
+	if (!homePath)
+	{
+		if (strcmp(dataPath, homePath) == 0)
+			path[dataPathLength++] = '.';
+	}
+
+	memcpy(path + dataPathLength, appName, appNameLength + 1);
 	return path;
 }
 char* getResourcesDirectory()
@@ -96,14 +110,14 @@ bool createDirectory(const char* path)
 bool isDirectoryExists(const char* path)
 {
 	assert(path != NULL);
-	DWORD attribs = GetFileAttributes(path);
+	DWORD attribs = GetFileAttributesA(path);
 	return (attribs != INVALID_FILE_ATTRIBUTES &&
 		(attribs & FILE_ATTRIBUTE_DIRECTORY));
 }
 
 char* getDataDirectory(bool isShared)
 {
-	PWSTR wideDataPath;
+	PWSTR wideDataPath = NULL;
 	HRESULT result = SHGetKnownFolderPath(isShared ? &FOLDERID_ProgramData : 
 		&FOLDERID_RoamingAppData, 0, NULL, &wideDataPath);
 	if (FAILED(result))

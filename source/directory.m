@@ -17,6 +17,8 @@
 #include <CoreFoundation/CFBundle.h>
 #include <Foundation/NSFileManager.h>
 #include <assert.h>
+#include <stdlib.h>
+#include <string.h>
 
 char* getDataDirectory(bool isShared)
 {
@@ -30,12 +32,16 @@ char* getDataDirectory(bool isShared)
 	if (!string)
 		return NULL;
 
+	const char* stringUtf8 = [string UTF8String];
+	if (!stringUtf8)
+		return NULL;
+
 	size_t length = [string length];
 	char* path = malloc(length + 1);
 	if (!path)
 		return NULL;
 
-	memcpy(path, [string UTF8String], length + 1);
+	memcpy(path, stringUtf8, length + 1);
 	return path;
 }
 char* getAppDataDirectory(const char* appName, bool isShared)
@@ -69,10 +75,17 @@ char* getResourcesDirectory()
 		return NULL;
 
 	CFURLRef resourcesURL = CFBundleCopyResourcesDirectoryURL(bundle);
+	if (!resourcesURL)
+	{
+		free(string);
+		return NULL;
+	}
+
 	if (!CFURLGetFileSystemRepresentation(resourcesURL,
-		true, (UInt8*)string, MAXPATHLEN))
+		true, (UInt8*)string, MAXPATHLEN + 1))
 	{
 		CFRelease(resourcesURL);
+		free(string);
 		return NULL;
 	}
 

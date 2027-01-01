@@ -38,12 +38,14 @@ int getLogicalCpuCount();
 /**
  * @brief Returns system physical CPU count. (MT-Safe)
  * @details Useful for a foreground thread pool thread count.
+ * @note Returns only one physical CPU count on multi-socket systems.
  */
 int getPhysicalCpuCount();
 
 /**
- * @brief Returns system performance CPU count. (MT-Safe)
+ * @brief Returns system physical performance CPU count. (MT-Safe)
  * @details Usefull for a foreground thread pool thread count.
+ * @note Returns only one physical CPU count on multi-socket systems.
  */
 int getPerformanceCpuCount();
 
@@ -75,7 +77,7 @@ char* getCpuName();
  * @return Program exit code or -1 if process stopped or crashed.
  *
  * @param[in] filePath file path string
- * @param[in] args program arguments (last should be NULL!)
+ * @param[in] args arguments including the program name (last should be NULL!)
  */
 int executeFileA(const char* filePath, char** args);
 /**
@@ -84,7 +86,7 @@ int executeFileA(const char* filePath, char** args);
  * @return Program exit code or -1 if process stopped or crashed.
  *
  * @param[in] filePath file path string
- * @param args program arguments
+ * @param args program arguments, terminated by NULL
  */
 int executeFileVA(const char* filePath, va_list args);
 /**

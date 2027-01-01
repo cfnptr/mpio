@@ -29,6 +29,7 @@ inline static bool testGetDataDirectory()
 	if (strlen(dataDirectory) == 0)
 	{
 		printf("Invalid private data directory.\n");
+		free(dataDirectory);
 		return false;
 	}
 	free(dataDirectory);
@@ -42,6 +43,7 @@ inline static bool testGetDataDirectory()
 	if (strlen(dataDirectory) == 0)
 	{
 		printf("Invalid shared data directory.\n");
+		free(dataDirectory);
 		return false;
 	}
 	free(dataDirectory);
@@ -59,6 +61,7 @@ inline static bool testGetAppDataDirectory()
 	if (strlen(appDataDirectory) == 0)
 	{
 		printf("Invalid private app data directory.\n");
+		free(appDataDirectory);
 		return false;
 	}
 	free(appDataDirectory);
@@ -72,6 +75,7 @@ inline static bool testGetAppDataDirectory()
 	if (strlen(appDataDirectory) == 0)
 	{
 		printf("Invalid shared app data directory.\n");
+		free(appDataDirectory);
 		return false;
 	}
 	free(appDataDirectory);
@@ -89,6 +93,7 @@ inline static bool testGetResourcesDirectory()
 	if (strlen(resourcesDirectory) == 0)
 	{
 		printf("Invalid resources directory.\n");
+		free(resourcesDirectory);
 		return false;
 	}
 	free(resourcesDirectory);
@@ -96,10 +101,10 @@ inline static bool testGetResourcesDirectory()
 	return true;
 }
 
-int main()
+int main(void)
 {
 	bool result = testGetDataDirectory();
-	result |= testGetAppDataDirectory();
-	result |= testGetResourcesDirectory();
+	result &= testGetAppDataDirectory();
+	result &= testGetResourcesDirectory();
 	return result ? EXIT_SUCCESS : EXIT_FAILURE;
 }
