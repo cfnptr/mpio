@@ -1,4 +1,4 @@
-// Copyright 2021-2026 Nikita Fediuchin. All rights reserved.
+// Copyright 2021-2027 Nikita Fediuchin. All rights reserved.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -282,16 +282,18 @@ int getPerformanceCpuCount()
 {
 	int cpuCount = -1;
 
-	const char* cpuName = getCpuName();
-	if (strstr(cpuName, "AMD"))
+	char* cpuName = getCpuName();
+	if (cpuName && strstr(cpuName, "AMD"))
 	{
 		// Only one of the two CCXes has additional 3D V-Cache.
 		if (strstr(cpuName, "7900X3D") || strstr(cpuName, "7945HX3D") || strstr(cpuName, "7950X3D") ||
 			strstr(cpuName, "9900X3D") || strstr(cpuName, "9950X3D"))
 		{
 			cpuCount = getPhysicalCpuCount();
+			free(cpuName);
 			return cpuCount > 1 ? cpuCount / 2 : cpuCount;
 		}
+		free(cpuName);
 	}
 
 #if __linux__
