@@ -293,8 +293,8 @@ int getPerformanceCpuCount()
 			free(cpuName);
 			return cpuCount > 1 ? cpuCount / 2 : cpuCount;
 		}
-		free(cpuName);
 	}
+	free(cpuName);
 
 #if __linux__
 	cpuCount = getHybridCpuCount("/sys/devices/cpu_core/cpus");

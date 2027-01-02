@@ -63,25 +63,29 @@ char* getAppDataDirectory(const char* appName, bool isShared)
 	if (!dataPath)
 		return NULL;
 
-	size_t dataPathLength = strlen(dataPath);
-	size_t appNameLength = strlen(appName);
-	char* path = realloc(dataPath, dataPathLength + appNameLength + 3);
-	if (!path)
-	{
-		free(dataPath);
-		return NULL;
-	}
-	path[dataPathLength++] = '/';
-
+	bool isHomePath = false;
 	const char* homePath = getenv("HOME");
 	if (homePath)
 	{
 		if (strcmp(dataPath, homePath) == 0)
-			path[dataPathLength++] = '.';
+			isHomePath = true;
 	}
 
-	memcpy(path + dataPathLength, appName, appNameLength + 1);
-	return path;
+	size_t dataPathLength = strlen(dataPath);
+	size_t appNameLength = strlen(appName);
+	dataPath = realloc(dataPath, dataPathLength + appNameLength + 3);
+	if (!dataPath)
+	{
+		free(dataPath);
+		return NULL;
+	}
+
+	dataPath[dataPathLength++] = '/';
+	if (isHomePath)
+		dataPath[dataPathLength++] = '.';
+
+	memcpy(dataPath + dataPathLength, appName, appNameLength + 1);
+	return dataPath;
 }
 char* getResourcesDirectory()
 {
